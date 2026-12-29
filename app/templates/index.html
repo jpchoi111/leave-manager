@@ -128,7 +128,7 @@
     <form id="leave-form" method="POST"
           action="{{ url_for('main.add_leave') }}">
 
-        {% if current_user.is_authenticated and current_user.role in ("admin", "super_admin") %}
+        {% if current_user.is_authenticated and current_user.name == "admin" %}
         <label>직원</label>
         <select name="user_id" style="width:100%; margin-top:4px;">
             {% for u in users %}
@@ -171,7 +171,7 @@
           action="{{ url_for('main.add_outing') }}"
           style="display:none;">
 
-        {% if current_user.is_authenticated and current_user.role in ("admin", "super_admin") %}
+        {% if current_user.is_authenticated and current_user.name == "admin" %}
         <label>직원</label>
         <select name="user_id" style="width:100%; margin-top:4px;">
             {% for u in users %}

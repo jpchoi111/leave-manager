@@ -465,7 +465,6 @@ def leave_calendar():
             .order_by(Leave.start_date)
             .all()
         )
-        users = User.query.filter_by(is_active=True).all()
     else:
         pending_leaves = (
             Leave.query
@@ -476,7 +475,12 @@ def leave_calendar():
             .order_by(Leave.start_date)
             .all()
         )
-        users = None
+
+    # 직원 선택 목록은 name 기준으로 별도 관리
+    if current_user.name == "admin":
+        users = User.query.filter_by(is_active=True).all()
+    else:
+        users = []
 
     return render_template(
         "index.html",
@@ -490,12 +494,12 @@ def leave_calendar():
 @bp.route("/leaves/add", methods=["GET", "POST"])
 @login_required
 def add_leave():
-    users = User.query.all() if current_user.role == "admin" else [current_user]
+    users = User.query.all() if current_user.name == "admin" else [current_user]
 
     if request.method == "POST":
         user = User.query.get_or_404(int(request.form["user_id"]))
 
-        if current_user.role != "admin" and user.id != current_user.id:
+        if current_user.name != "admin" and user.id != current_user.id:
             abort(403)
 
         leave = Leave(
@@ -863,10 +867,10 @@ def delete_leave(leave_id):
 def edit_leave(leave_id):
     leave = Leave.query.get_or_404(leave_id)
 
-    if current_user.role != "admin" and leave.user_id != current_user.id:
+    if current_user.name != "admin" and leave.user_id != current_user.id:
         abort(403)
 
-    users = User.query.all() if current_user.role == "admin" else None
+    users = User.query.all() if current_user.name == "admin" else None
 
     if request.method == "POST":
         view_unit = request.form.get("view_unit", "week")
@@ -879,7 +883,7 @@ def edit_leave(leave_id):
         try:
             new_user_id = (
                 int(request.form["user_id"])
-                if current_user.role == "admin"
+                if current_user.name == "admin"
                 else old_user_id
             )
 
