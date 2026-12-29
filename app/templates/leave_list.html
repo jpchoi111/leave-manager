@@ -9,25 +9,32 @@
        {% if view == 'pending' %}style="font-weight:bold"{% endif %}>
        승인대기
     </a> |
-
     <a href="{{ url_for('main.leave_list', view='week') }}"
        {% if view == 'week' %}style="font-weight:bold"{% endif %}>
        이번 주
     </a> |
-
     <a href="{{ url_for('main.leave_list', view='month') }}"
        {% if view == 'month' %}style="font-weight:bold"{% endif %}>
        이번 달
     </a> |
-
     <a href="{{ url_for('main.leave_list', view='year') }}"
        {% if view == 'year' %}style="font-weight:bold"{% endif %}>
        올해
     </a>
 </div>
 
+{% if view != 'pending' %}
+<div style="margin-top:10px; display:flex; align-items:center; gap:10px;">
+    <a href="{{ url_for('main.leave_list', view=view, offset=offset-1) }}">◀ 이전</a>
+    <strong>{{ label }}</strong>
+    <a href="{{ url_for('main.leave_list', view=view, offset=offset+1) }}">다음 ▶</a>
+    {% if offset != 0 %}
+    <a href="{{ url_for('main.leave_list', view=view, offset=0) }}"
+       style="font-size:0.85em; color:#888;">오늘로</a>
+    {% endif %}
+</div>
+{% endif %}
 
-<p>보기 단위: {{ view }}</p>
 
 <table>
 <tr>
@@ -64,12 +71,16 @@
             {{ year }}: {{ remaining }}<br>
         {% endfor %}
     </td>
+
     <td>
-        <a href="/leaves/{{ leave.id }}/edit?view_unit={{ request.args.get('view_unit', 'week') }}">✏️</a>
+        <a href="/leaves/{{ leave.id }}/edit">✏️</a>
         <form method="POST" action="/leaves/{{ leave.id }}/delete" style="display:inline">
             <input type="hidden" name="view_unit" value="{{ request.args.get('view_unit', 'week') }}">
             <button onclick="return confirm('삭제?')">🗑️</button>
         </form>
+        {% if leave.status == "Approved" %}
+        <a href="/leaves/{{ leave.id }}/form">📄</a>
+        {% endif %}
     </td>
 </tr>
 {% endfor %}

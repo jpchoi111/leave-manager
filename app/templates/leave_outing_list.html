@@ -1,0 +1,293 @@
+
+{% extends "layout.html" %}
+
+{% block title %}휴가 및 외출 목록{% endblock %}
+
+{% block content %}
+
+<h1>📝 휴가 및 외출 목록</h1>
+
+<style>
+    .tab-menu {
+        display: flex;
+        gap: 8px;
+        margin: 20px 0;
+        border-bottom: 1px solid #ddd;
+    }
+
+    .tab-menu a {
+        padding: 10px 20px;
+        text-decoration: none;
+        color: #555;
+        border-bottom: 3px solid transparent;
+    }
+
+    .tab-menu a.active {
+        color: #2563eb;
+        font-weight: bold;
+        border-bottom-color: #2563eb;
+    }
+
+    .filter-menu {
+        margin: 15px 0;
+    }
+
+    .filter-menu a {
+        display: inline-block;
+        padding: 7px 12px;
+        margin-right: 5px;
+        border: 1px solid #ddd;
+        border-radius: 5px;
+        text-decoration: none;
+        color: #444;
+        font-size: 13px;
+    }
+
+    .filter-menu a.active {
+        background: #2563eb;
+        color: white;
+        border-color: #2563eb;
+    }
+
+    .list-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 15px;
+        background: white;
+    }
+
+    .list-table th,
+    .list-table td {
+        padding: 10px;
+        border: 1px solid #ddd;
+        text-align: center;
+    }
+
+    .list-table th {
+        background: #f5f5f5;
+    }
+
+    .status {
+        display: inline-block;
+        padding: 4px 9px;
+        border-radius: 4px;
+        font-size: 12px;
+    }
+
+    .Pending {
+        background: #fff3cd;
+        color: #856404;
+    }
+
+    .Approved {
+        background: #d4edda;
+        color: #155724;
+    }
+
+    .Rejected {
+        background: #f8d7da;
+        color: #721c24;
+    }
+
+    .empty-message {
+        padding: 40px;
+        text-align: center;
+        color: #888;
+    }
+</style>
+
+<!-- 휴가 / 외출 탭 -->
+<div class="tab-menu">
+    <a href="{{ url_for('main.leave_outing_list', tab='leave', status=status) }}"
+       class="{{ 'active' if tab == 'leave' else '' }}">
+        ✈️ 휴가
+    </a>
+
+    <a href="{{ url_for('main.leave_outing_list', tab='outing', status=status) }}"
+       class="{{ 'active' if tab == 'outing' else '' }}">
+        🏃 외출
+    </a>
+</div>
+
+<!-- 상태 필터 -->
+<div class="filter-menu">
+    {% for value, label in [
+        ('all', '전체'),
+        ('Pending', '승인 대기'),
+        ('Approved', '승인'),
+        ('Rejected', '반려')
+    ] %}
+        <a href="{{ url_for('main.leave_outing_list', tab=tab, status=value) }}"
+           class="{{ 'active' if status == value else '' }}">
+            {{ label }}
+        </a>
+    {% endfor %}
+</div>
+
+<!-- 목록 -->
+<table class="list-table">
+    <thead>
+        <tr>
+            {% if is_admin %}
+                <th>신청자</th>
+            {% endif %}
+
+            {% if tab == 'leave' %}
+                <th>휴가 기간</th>
+                <th>일수</th>
+                <th>반차</th>
+            {% else %}
+                <th>외출 날짜</th>
+                <th>시간</th>
+                <th>소요 시간</th>
+            {% endif %}
+
+            <th>사유</th>
+            <th>상태</th>
+            <th>관리</th>
+        </tr>
+    </thead>
+
+    <tbody>
+        {% for record in records %}
+        <tr>
+
+            {% if is_admin %}
+                <td>{{ record.user.name if record.user else '-' }}</td>
+            {% endif %}
+
+            {% if tab == 'leave' %}
+                <td>
+                    {{ record.start_date.strftime('%Y-%m-%d') }}
+                    ~
+                    {{ record.end_date.strftime('%Y-%m-%d') }}
+                </td>
+
+                <td>{{ record.days }}일</td>
+
+                <td>
+                    {{ '반차' if record.half_day else '-' }}
+                </td>
+
+            {% else %}
+                <td>{{ record.date.strftime('%Y-%m-%d') }}</td>
+
+                <td>
+                    {{ record.start_time.strftime('%H:%M') if record.start_time else '-' }}
+                    ~
+                    {{ record.end_time.strftime('%H:%M') if record.end_time else '-' }}
+                </td>
+
+                <td>
+                    {{ (record.duration_minutes // 60)|int }}시간
+                    {{ record.duration_minutes % 60 if record.duration_minutes else 0 }}분
+                </td>
+            {% endif %}
+
+            <td>{{ record.reason or '-' }}</td>
+
+            <td>
+                <span class="status {{ record.status }}">
+                    {% if record.status == 'Pending' %}
+                        승인 대기
+                    {% elif record.status == 'Approved' %}
+                        승인
+                    {% else %}
+                        반려
+                    {% endif %}
+                </span>
+            </td>
+
+            <td>
+
+                {% if tab == 'leave' %}
+
+                    <a href="{{ url_for('main.download_leave_form', leave_id=record.id) }}"
+                    style="text-decoration:none;">
+                        <button type="button">신청서</button>
+                    </a>
+
+                    {% if is_admin and record.status == 'Pending' %}
+                        <form method="POST"
+                              action="{{ url_for('main.approve_leave', leave_id=record.id) }}"
+                              style="display:inline;">
+                            <button type="submit">승인</button>
+                        </form>
+
+                        <form method="POST"
+                              action="{{ url_for('main.reject_leave', leave_id=record.id) }}"
+                              style="display:inline;">
+                            <button type="submit">반려</button>
+                        </form>
+                    {% endif %}
+
+                    {% if is_admin or record.status == 'Pending' %}
+                        <a href="{{ url_for(
+                            'main.edit_leave',
+                            leave_id=record.id,
+                            return_to='leave_outing_list',
+                            return_tab=tab,
+                            return_status=status
+                        ) }}" style="text-decoration:none;">
+                            <button type="button">수정</button>
+                        </a>
+
+                        <form method="POST"
+                              action="{{ url_for('main.delete_leave', leave_id=record.id) }}"
+                              style="display:inline;">
+                            <button type="submit"
+                                    onclick="return confirm('휴가 신청을 삭제하시겠습니까?')">
+                                삭제
+                            </button>
+                        </form>
+                    {% endif %}
+
+                {% else %}
+
+                    {% if is_admin and record.status == 'Pending' %}
+                        <form method="POST"
+                              action="{{ url_for('main.approve_attendance', att_id=record.id) }}"
+                              style="display:inline;">
+                            <button type="submit">승인</button>
+                        </form>
+
+                        <form method="POST"
+                              action="{{ url_for('main.reject_attendance', att_id=record.id) }}"
+                              style="display:inline;">
+                            <button type="submit">반려</button>
+                        </form>
+                    {% endif %}
+
+                    {% if is_admin or record.status == 'Pending' %}
+
+                        <a href="{{ url_for('main.edit_outing', att_id=record.id) }}"
+                        style="text-decoration:none;">
+                            <button type="button">수정</button>
+                        </a>
+
+                        <form method="POST"
+                              action="{{ url_for('main.delete_outing', att_id=record.id) }}"
+                              style="display:inline;">
+                            <button type="submit"
+                                    onclick="return confirm('외출 신청을 삭제하시겠습니까?')">
+                                삭제
+                            </button>
+                        </form>
+                    {% endif %}
+
+                {% endif %}
+            </td>
+
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="{{ 6 if is_admin else 5 }}"
+                class="empty-message">
+                신청 내역이 없습니다.
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+{% endblock %}

@@ -22,26 +22,53 @@
     </style>
 </head>
 <body>
+
+
     <div id="sidebar">
         <h3>메뉴</h3>
 
-        <a href="{{ url_for('main.index') }}">🏠 홈</a>
-        <a href="{{ url_for('main.leave_list') }}">📝 휴가 목록</a>
-        <a href="{{ url_for('main.add_leave') }}">✈️ 휴가 신청</a>
-        <a href="{{ url_for('main.add_outing') }}">🏃 외출 신청</a>
+        <a href="{{ url_for('main.calendar') }}">
+            📅 업무 캘린더
+        </a>
 
-        {% if current_user.role == "admin" %}
-            <a href="{{ url_for('main.add_late') }}">⏰ 지각 등록</a>
-            <a href="{{ url_for('main.holiday_list') }}">🎌 공휴일 관리</a>    
-        {% endif %}
+        <a href="{{ url_for('main.leave_calendar') }}">
+            ✈️ 휴가 및 외출
+        </a>
 
-        <a href="{{ url_for('main.attendance_list') }}">🚪 근태 목록</a>
-        <a href="{{ url_for('main.user_list') }}">👤 계정 관리</a>
+        <div style="margin-left:20px; margin-top:-5px;">
+            <a href="{{ url_for('main.leave_outing_list') }}">
+                📝 목록 확인
+            </a>
+        </div>
+
+        <hr>
+
+        <h3>설정</h3>
 
         {% if current_user.is_authenticated %}
-            <a href="{{ url_for('main.change_password') }}">비밀번호 변경</a>
+            <!-- 모든 로그인 사용자 -->
+            <a href="{{ url_for('main.user_list') }}">
+                👤 계정 관리
+            </a>
+        {% endif %}
 
-            <form action="{{ url_for('auth.logout') }}" method="post" style="margin-top:10px;">
+        {% if current_user.is_authenticated and current_user.role in ("admin", "super_admin") %}
+            <!-- 관리자 전용 -->
+            <a href="{{ url_for('main.holiday_list') }}">
+                🎌 공휴일 관리
+            </a>
+        {% endif %}
+
+
+
+        {% if current_user.is_authenticated %}
+            <a href="{{ url_for('main.change_password') }}">
+                🔑 비밀번호 변경
+            </a>
+
+            <form action="{{ url_for('auth.logout') }}"
+                method="post"
+                style="margin-top:10px;">
                 <button type="submit" style="
                     width:100%;
                     padding:8px;
@@ -52,9 +79,7 @@
                     🚪 로그아웃
                 </button>
             </form>
-
         {% endif %}
-
     </div>
    
     <div id="content">

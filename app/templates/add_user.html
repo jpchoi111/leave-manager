@@ -1,10 +1,10 @@
+
 {% extends "layout.html" %}
 {% block title %}직원 추가{% endblock %}
 
 {% block content %}
 <h1>➕ 직원 추가</h1>
 
-<!-- 플래시 메시지 표시 -->
 {% with messages = get_flashed_messages() %}
   {% if messages %}
     <ul style="color: red;">
@@ -16,6 +16,7 @@
 {% endwith %}
 
 <form method="POST">
+
     <label>이름:</label>
     <input type="text" name="name" required>
     <br><br>
@@ -29,10 +30,34 @@
         <option value="user" selected>직원</option>
         <option value="admin">관리자</option>
     </select>
+
     <br><br>
 
-    <p>초기 비밀번호는 <strong>12345</strong>이며, 사용자는 로그인 후 반드시 변경해야 합니다.</p>
+    <label><strong>소속 팀:</strong></label>
+    <div>
+        {% for team in teams %}
+        <label style="display:block; margin:5px 0;">
+            <input
+                type="checkbox"
+                name="team_ids"
+                value="{{ team.id }}"
+            >
+            {{ team.name }}
+        </label>
+        {% else %}
+        <p>등록된 팀이 없습니다.</p>
+        {% endfor %}
+    </div>
+
+    <br>
+
+    <p>
+        초기 비밀번호는 <strong>12345</strong>이며,
+        사용자는 로그인 후 반드시 변경해야 합니다.
+    </p>
 
     <button type="submit">저장</button>
+    <a href="{{ url_for('main.user_list') }}">취소</a>
+
 </form>
 {% endblock %}

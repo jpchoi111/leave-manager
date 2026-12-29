@@ -39,4 +39,8 @@ def create_app():
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)  
 
+    # ✅ 스케줄러 시작
+    from .scheduler import start_scheduler
+    start_scheduler(app)
+
     return app

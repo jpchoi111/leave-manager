@@ -1,3 +1,4 @@
+
 {% extends "layout.html" %}
 {% block title %}직원 목록{% endblock %}
 
@@ -14,12 +15,14 @@
 <tr>
     <th>이름</th>
     <th>이메일</th>
+    <th>소속 팀</th>
     <th>신청 가능 연차</th>
     <th>남은 연차</th>
     <th>총 연차</th>
     <th>사용 연차</th>
 
     {% if is_admin %}
+        <th>직원 수정</th>
         <th>연차 입력</th>
         <th>직원 삭제</th>
     {% endif %}
@@ -30,7 +33,14 @@
     <td>{{ user.name }}</td>
     <td>{{ user.email }}</td>
 
-    <!-- 신청 가능 연차 -->
+    <td>
+        {% for team in user.teams %}
+            {{ team.name }}{% if not loop.last %}, {% endif %}
+        {% else %}
+            미지정
+        {% endfor %}
+    </td>
+
     <td>
     {% for year, days in user.requestable_leave_by_year.items() %}
         {{ year }}년: {{ days }}일 신청 가능<br>
@@ -39,7 +49,6 @@
     {% endfor %}
     </td>
 
-    <!-- 남은 연차 -->
     <td>
     {% for year, remaining in user.remaining_leave_by_year.items() %}
         {{ year }}년: {{ remaining }}일<br>
@@ -48,7 +57,6 @@
     {% endfor %}
     </td>
 
-    <!-- 총 연차 -->
     <td>
     {% for year, total in user.total_leave_by_year.items() %}
         {{ year }}년: {{ total }}일<br>
@@ -57,7 +65,6 @@
     {% endfor %}
     </td>
 
-    <!-- 사용 연차 -->
     <td>
     {% for year, used in user.used_leave_by_year.items() %}
         {{ year }}년: {{ used }}일<br>
@@ -68,7 +75,11 @@
 
     {% if is_admin %}
     <td>
-        <a href="{{ url_for('main.add_leave_balance', user_id=user.id) }}">📝 총 연차 입력</a><br>
+        <a href="{{ url_for('main.edit_user', user_id=user.id) }}">✏️ 수정</a>
+    </td>
+
+    <td>
+        <a href="{{ url_for('main.add_leave_balance', user_id=user.id) }}">📝 총 연차 입력</a>
     </td>
 
     <td>

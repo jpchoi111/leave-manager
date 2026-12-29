@@ -6,6 +6,15 @@
 
 <form method="POST">
 
+    <!-- 수정 후 돌아갈 위치 -->
+    <input type="hidden" name="return_to" value="{{ return_to }}">
+    <input type="hidden" name="return_tab" value="{{ return_tab }}">
+    <input type="hidden" name="return_status" value="{{ return_status }}">
+
+    <!-- 기존 화면 정보 유지 -->
+    <input type="hidden" name="return_view" value="{{ return_view }}">
+    <input type="hidden" name="return_offset" value="{{ return_offset }}">
+    <input type="hidden" name="view_unit" value="{{ view_unit }}">
 
     {% if users %}
         <label>직원:</label>

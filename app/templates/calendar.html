@@ -1,149 +1,742 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-    <meta charset="UTF-8">
-    <title>휴가 캘린더</title>
+{% extends "layout.html" %}
+{% block content %}
 
-    <link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
+<h1 style="margin-bottom:20px;">📅 업무 캘린더</h1>
 
-    <style>
+<div style="max-width:1100px; margin:0 auto;">
 
-        #calendar {
-            max-width: 900px;
-            margin: 20px auto;
-        }
+<!-- 상단 메뉴 -->
+<div style="
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:15px;
+    flex-wrap:wrap;
+    gap:10px;
+">
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
 
-        .fc-toolbar-title {
-            font-size: 18px;
-        }
+        <select id="category-filter"
+                style="padding:8px; border:1px solid #ccc; border-radius:4px;">
+            <option value="">전체 구분</option>
+            {% for category in categories %}
+            <option value="{{ category.id }}">{{ category.name }}</option>
+            {% endfor %}
+        </select>
 
-        .fc-daygrid-day-number {
-            font-size: 12px;
-        }
-        
-        .fc-event {
-            font-size: 11px;
-            padding: 1px 2px;
-        
-        }
+        <button type="button" onclick="resetFilters()"
+                style="padding:8px 12px; border:1px solid #ccc; border-radius:4px; cursor:pointer;">
+            필터 초기화
+        </button>
+    </div>
 
-        #modal {
-            display: none;
-            position: fixed;
-            top: 0; left: 0;
-            width: 100%; height: 100%;
-            background: rgba(0,0,0,0.4);
-            z-index: 1000;
-        }
-        #modal-content {
-            background: white;
-            width: 400px;
-            margin: 10% auto;
-            padding: 20px;
-            border-radius: 6px;
-            position: relative;
-        }
+    <button type="button" onclick="openCreateModal()"
+            style="
+                background:#3498db;
+                color:white;
+                border:none;
+                padding:9px 16px;
+                border-radius:5px;
+                cursor:pointer;
+            ">
+        + 일정 등록
+    </button>
+</div>
 
-        #modal-close {
-            position: absolute;
-            top: 10px;
-            right: 12px;
+<!-- 팀 버튼 + 캘린더 -->
+<div style="
+    display:flex;
+    gap:15px;
+    align-items:stretch;
+">
 
-            cursor: pointer;
-            font-size: 18px;
-            padding: 4px 8px;
-            border-radius: 4px;
+    <!-- 왼쪽 팀 메뉴 -->
+    <div style="
+        width:150px;
+        min-width:150px;
+        display:flex;
+        flex-direction:column;
+        gap:8px;
+    ">
 
-            transition:
-                bacground-color 0.2s ease,
-                transform 0.1s ease;
-        }
 
-        #modal-close:hover {
-            background-color: #eee;
-        }
+        <button type="button"
+                class="team-filter-button active"
+                data-team-id=""
+                onclick="selectTeam(this)"
+                style="
+                    padding:11px 10px;
+                    border:1px solid #3498db;
+                    border-radius:6px;
+                    background:#3498db;
+                    color:white;
+                    cursor:pointer;
+                    font-weight:bold;
+                ">
+            전체
+        </button>
 
-        #modal-close:active {
-            transform: scale(0.95);
-        }
-    </style>
-</head>
-<body>
 
-<h1>📅 휴가 캘린더</h1>
-<div id="calendar"></div>
+        {% for team in teams %}
+        <button type="button"
+                class="team-filter-button"
+                data-team-id="{{ team.id }}"
+                onclick="selectTeam(this)"
+                style="
+                    padding:11px 10px;
+                    border:1px solid #ddd;
+                    border-radius:6px;
+                    background:white;
+                    color:#333;
+                    cursor:pointer;
+                    text-align:left;
+                ">
+            {{ team.name }}
+        </button>
+        {% endfor %}
 
-<!-- 상세 팝업 -->
-<div id="modal">
-    <div id="modal-content">
-        <span id="modal-close" title="닫기">✖</span>
-        <h3 id="modal-title"></h3>
-        <p><b>기간:</b> <span id="modal-date"></span></p>
-        <p><b>상태:</b> <span id="modal-status"></span></p>
-        <p><b>사유:</b> <span id="modal-reason"></span></p>
+    </div>
+
+    <!-- 캘린더 -->
+    <div id="calendar" style="
+        flex:1;
+        min-width:0;
+        background:white;
+        padding:15px;
+        border-radius:8px;
+        box-shadow:0 1px 5px rgba(0,0,0,0.08);
+    "></div>
+
+</div>
+
+<!-- 모달 배경 -->
+<div id="modal-overlay"
+     style="
+        display:none;
+        position:fixed;
+        inset:0;
+        background:rgba(0,0,0,0.4);
+        z-index:9998;
+     "
+     onclick="closeModal()">
+</div>
+
+
+<!-- 일정 등록 / 수정 모달 -->
+<div id="edit-modal"
+     style="
+        display:none;
+        position:fixed;
+        top:50%;
+        left:50%;
+        transform:translate(-50%,-50%);
+        background:white;
+        padding:25px;
+        border-radius:8px;
+        z-index:9999;
+        width:420px;
+        max-width:90%;
+        max-height:90vh;
+        overflow-y:auto;
+        box-sizing:border-box;
+     ">
+
+    <h3 id="form-title" style="margin-top:0;">📅 일정 등록</h3>
+
+    <form id="calendar-form">
+
+        <div style="margin-bottom:12px;">
+            <label>일정 제목 *</label>
+            <input type="text" id="event-title" required maxlength="200"
+                   style="width:100%; padding:8px; margin-top:5px; box-sizing:border-box;">
+        </div>
+
+        <div style="margin-bottom:12px;">
+            <label>소속 팀 *</label>
+            <select id="event-team" required
+                    style="width:100%; padding:8px; margin-top:5px; box-sizing:border-box;">
+                <option value="">팀 선택</option>
+                {% for team in teams %}
+                <option value="{{ team.id }}">{{ team.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div style="margin-bottom:12px;">
+            <label>일정 구분 *</label>
+            <select id="event-category" required
+                    onchange="toggleCategoryDetail()"
+                    style="width:100%; padding:8px; margin-top:5px; box-sizing:border-box;">
+                <option value="">구분 선택</option>
+                {% for category in categories %}
+                <option value="{{ category.id }}">{{ category.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div id="category-detail-field" style="margin-bottom:12px; display:none;">
+            <label>기타 상세 내용 *</label>
+            <input type="text" id="event-category-detail" maxlength="100"
+                   style="width:100%; padding:8px; margin-top:5px; box-sizing:border-box;">
+        </div>
+
+        <div style="margin-bottom:12px;">
+            <label>시작일 *</label>
+            <input type="date" id="event-start-date" required
+                   style="width:100%; padding:8px; margin-top:5px; box-sizing:border-box;">
+        </div>
+
+        <div style="margin-bottom:12px;">
+            <label>종료일 *</label>
+            <input type="date" id="event-end-date" required
+                   style="width:100%; padding:8px; margin-top:5px; box-sizing:border-box;">
+        </div>
+
+        <div style="margin-bottom:12px;">
+            <label>고객사</label>
+            <input type="text" id="event-customer" maxlength="150"
+                   style="width:100%; padding:8px; margin-top:5px; box-sizing:border-box;">
+        </div>
+
+        <div style="margin-bottom:12px;">
+            <label>담당자</label>
+            <select id="event-assignee"
+                    style="width:100%; padding:8px; margin-top:5px; box-sizing:border-box;">
+                <option value="">미지정</option>
+                {% for user in users %}
+                <option value="{{ user.id }}">{{ user.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div style="margin-bottom:12px;">
+            <label>상세 내용</label>
+            <textarea id="event-description" rows="4"
+                      style="width:100%; padding:8px; margin-top:5px; box-sizing:border-box; resize:vertical;"></textarea>
+        </div>
+
+        <div id="status-field" style="margin-bottom:15px; display:none;">
+            <label>상태</label>
+            <select id="event-status"
+                    style="width:100%; padding:8px; margin-top:5px; box-sizing:border-box;">
+                <option value="open">미완료</option>
+                <option value="completed">완료</option>
+            </select>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="submit"
+                    style="background:#3498db; color:white; border:none; padding:9px 15px; border-radius:4px; cursor:pointer;">
+                저장
+            </button>
+
+            <button type="button" onclick="closeModal()"
+                    style="background:#eee; border:1px solid #ccc; padding:9px 15px; border-radius:4px; cursor:pointer;">
+                취소
+            </button>
+        </div>
+
+    </form>
+</div>
+
+
+<!-- 일정 상세 모달 -->
+<div id="detail-modal"
+     style="
+        display:none;
+        position:fixed;
+        top:50%;
+        left:50%;
+        transform:translate(-50%,-50%);
+        background:white;
+        padding:25px;
+        border-radius:8px;
+        z-index:9999;
+        width:420px;
+        max-width:90%;
+        max-height:90vh;
+        overflow-y:auto;
+        box-sizing:border-box;
+     ">
+
+    <h3 id="detail-title" style="margin-top:0;"></h3>
+
+    <table style="width:100%; border:none;">
+        <tr>
+            <td style="padding:7px 0; color:#777; width:100px;">팀</td>
+            <td id="detail-team" style="padding:7px 0;"></td>
+        </tr>
+        <tr>
+            <td style="padding:7px 0; color:#777;">기간</td>
+            <td id="detail-date" style="padding:7px 0;"></td>
+        </tr>
+        <tr>
+            <td style="padding:7px 0; color:#777;">구분</td>
+            <td id="detail-category" style="padding:7px 0;"></td>
+        </tr>
+        <tr id="detail-category-detail-row" style="display:none;">
+            <td style="padding:7px 0; color:#777;">기타 상세</td>
+            <td id="detail-category-detail" style="padding:7px 0;"></td>
+        </tr>
+        <tr>
+            <td style="padding:7px 0; color:#777;">고객사</td>
+            <td id="detail-customer" style="padding:7px 0;"></td>
+        </tr>
+        <tr>
+            <td style="padding:7px 0; color:#777;">담당자</td>
+            <td id="detail-assignee" style="padding:7px 0;"></td>
+        </tr>
+        <tr>
+            <td style="padding:7px 0; color:#777;">등록자</td>
+            <td id="detail-creator" style="padding:7px 0;"></td>
+        </tr>
+        <tr>
+            <td style="padding:7px 0; color:#777;">상태</td>
+            <td id="detail-status" style="padding:7px 0;"></td>
+        </tr>
+        <tr>
+            <td style="padding:7px 0; color:#777; vertical-align:top;">상세 내용</td>
+            <td id="detail-description"
+                style="padding:7px 0; white-space:pre-wrap; overflow-wrap:anywhere;"></td>
+        </tr>
+    </table>
+
+    <div id="detail-actions"
+         style="display:flex; gap:8px; margin-top:20px; flex-wrap:wrap;">
     </div>
 </div>
 
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    const modal = document.getElementById('modal');
-    const closeBtn = document.getElementById('modal-close');
 
-    const calendar = new FullCalendar.Calendar(
-        document.getElementById('calendar'),
-        {
-            initialView: 'dayGridMonth',
-            locale: 'ko',
-            height: 'auto',
-            hearderToolbar: {
-                left: 'prev,next',
-                center: 'title',
-                right: ''
+<link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.css"
+      rel="stylesheet">
+
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
+
+<script>
+const calendarEventsUrl = "{{ url_for('main.calendar_events') }}";
+const addEventUrl = "{{ url_for('main.add_calendar_event') }}";
+
+let calendar;
+let selectedEventId = null;
+
+// 현재 선택된 팀
+const isAdmin = {{ (current_user.role in ('admin', 'super_admin')) | tojson }};
+const DEFAULT_TEAM_ID = {{ default_team_id | tojson }};
+
+let selectedTeamId = "";
+
+// 날짜를 YYYY-MM-DD 형식으로 변환
+function formatDate(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+}
+
+
+// FullCalendar의 종료일은 exclusive이므로 실제 종료일로 변환
+function getInclusiveEndDate(event) {
+    if (!event.end) {
+        return event.startStr;
+    }
+
+    const endDate = new Date(event.end);
+    endDate.setDate(endDate.getDate() - 1);
+
+    return formatDate(endDate);
+}
+
+
+function setText(id, value) {
+    document.getElementById(id).textContent = value || "-";
+}
+
+function selectTeam(button) {
+    selectedTeamId = button.dataset.teamId;
+
+    document.querySelectorAll(".team-filter-button").forEach(btn => {
+        btn.classList.remove("active");
+        btn.style.background = "white";
+        btn.style.color = "#333";
+        btn.style.borderColor = "#ddd";
+        btn.style.fontWeight = "normal";
+    });
+
+    button.classList.add("active");
+    button.style.background = "#3498db";
+    button.style.color = "white";
+    button.style.borderColor = "#3498db";
+    button.style.fontWeight = "bold";
+
+    calendar.refetchEvents();
+}
+
+function closeModal() {
+    document.getElementById("edit-modal").style.display = "none";
+    document.getElementById("detail-modal").style.display = "none";
+    document.getElementById("modal-overlay").style.display = "none";
+
+    selectedEventId = null;
+}
+
+
+function showModal(id) {
+    document.getElementById("modal-overlay").style.display = "block";
+    document.getElementById(id).style.display = "block";
+}
+
+
+function toggleCategoryDetail() {
+    const categorySelect = document.getElementById("event-category");
+    const selectedOption = categorySelect.options[categorySelect.selectedIndex];
+    const isOther = selectedOption && selectedOption.text.trim() === "기타";
+
+    document.getElementById("category-detail-field").style.display =
+        isOther ? "block" : "none";
+
+    document.getElementById("event-category-detail").required = isOther;
+
+    if (!isOther) {
+        document.getElementById("event-category-detail").value = "";
+    }
+}
+
+
+function openCreateModal(dateStr = null) {
+    selectedEventId = null;
+
+    document.getElementById("calendar-form").reset();
+    document.getElementById("event-team").value = selectedTeamId;
+    document.getElementById("form-title").textContent = "📅 일정 등록";
+
+    const today = formatDate(new Date());
+    const selectedDate = dateStr || today;
+
+    document.getElementById("event-start-date").value = selectedDate;
+    document.getElementById("event-end-date").value = selectedDate;
+
+    document.getElementById("event-status").value = "open";
+    document.getElementById("status-field").style.display = "none";
+
+    toggleCategoryDetail();
+    showModal("edit-modal");
+}
+
+
+function openEditModal(event) {
+    const props = event.extendedProps;
+
+    selectedEventId = event.id;
+
+    document.getElementById("form-title").textContent = "✏️ 일정 수정";
+
+    document.getElementById("event-title").value = event.title;
+    document.getElementById("event-team").value = props.team_id || "";
+    document.getElementById("event-category").value = props.category_id || "";
+
+    document.getElementById("event-start-date").value = event.startStr;
+    document.getElementById("event-end-date").value = getInclusiveEndDate(event);
+
+    document.getElementById("event-category-detail").value =
+        props.category_detail || "";
+
+    document.getElementById("event-customer").value = props.customer || "";
+    document.getElementById("event-assignee").value = props.assigned_to || "";
+    document.getElementById("event-description").value = props.description || "";
+    document.getElementById("event-status").value = props.status || "open";
+
+    document.getElementById("status-field").style.display = "block";
+
+    toggleCategoryDetail();
+    showModal("edit-modal");
+}
+
+
+function openDetailModal(event) {
+    const props = event.extendedProps;
+
+    setText("detail-title", event.title);
+    setText("detail-team", props.team_name);
+
+    const endDate = getInclusiveEndDate(event);
+    const dateText = event.startStr === endDate
+        ? event.startStr
+        : `${event.startStr} ~ ${endDate}`;
+
+    setText("detail-date", dateText);
+    setText("detail-category", props.category_name);
+    setText("detail-customer", props.customer);
+    setText("detail-assignee", props.assignee_name);
+    setText("detail-creator", props.creator_name);
+    setText("detail-description", props.description);
+
+    setText(
+        "detail-status",
+        props.status === "completed" ? "완료" : "미완료"
+    );
+
+    const categoryDetailRow = document.getElementById("detail-category-detail-row");
+
+    if (props.category_detail) {
+        setText("detail-category-detail", props.category_detail);
+        categoryDetailRow.style.display = "";
+    } else {
+        categoryDetailRow.style.display = "none";
+    }
+
+    const actions = document.getElementById("detail-actions");
+    actions.replaceChildren();
+
+    if (props.can_edit) {
+        const editButton = document.createElement("button");
+        editButton.type = "button";
+        editButton.textContent = "✏️ 수정";
+        editButton.style.cssText =
+            "background:#3498db;color:white;border:none;padding:9px 15px;border-radius:4px;cursor:pointer;";
+
+        editButton.onclick = function() {
+            closeModal();
+            openEditModal(event);
+        };
+
+        const deleteButton = document.createElement("button");
+        deleteButton.type = "button";
+        deleteButton.textContent = "🗑️ 삭제";
+        deleteButton.style.cssText =
+            "background:#e74c3c;color:white;border:none;padding:9px 15px;border-radius:4px;cursor:pointer;";
+
+        deleteButton.onclick = function() {
+            deleteCalendarEvent(event.id);
+        };
+
+        actions.appendChild(editButton);
+        actions.appendChild(deleteButton);
+    }
+
+    const closeButton = document.createElement("button");
+    closeButton.type = "button";
+    closeButton.textContent = "닫기";
+    closeButton.style.cssText =
+        "background:#eee;border:1px solid #ccc;padding:9px 15px;border-radius:4px;cursor:pointer;";
+
+    closeButton.onclick = closeModal;
+    actions.appendChild(closeButton);
+
+    showModal("detail-modal");
+}
+
+
+// 일정 등록 및 수정
+document.getElementById("calendar-form").addEventListener("submit", async function(e) {
+    e.preventDefault();
+
+    const startDate = document.getElementById("event-start-date").value;
+    const endDate = document.getElementById("event-end-date").value;
+
+    if (endDate < startDate) {
+        alert("종료일은 시작일보다 빠를 수 없습니다.");
+        return;
+    }
+
+    const data = {
+        title: document.getElementById("event-title").value.trim(),
+        team_id: document.getElementById("event-team").value,
+        category_id: document.getElementById("event-category").value,
+        category_detail: document.getElementById("event-category-detail").value.trim(),
+        start_date: startDate,
+        end_date: endDate,
+        customer: document.getElementById("event-customer").value.trim(),
+        assigned_to: document.getElementById("event-assignee").value || null,
+        description: document.getElementById("event-description").value.trim(),
+        status: document.getElementById("event-status").value
+    };
+
+    const url = selectedEventId
+        ? `/api/calendar/edit/${selectedEventId}`
+        : addEventUrl;
+
+    try {
+        const response = await fetch(url, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
             },
-            events: '/api/leaves',
+            body: JSON.stringify(data)
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            alert(result.message || "일정 저장에 실패했습니다.");
+            return;
+        }
+
+        alert(result.message || "저장되었습니다.");
+
+        closeModal();
+        calendar.refetchEvents();
+
+    } catch (error) {
+        console.error(error);
+        alert("서버와 통신하는 중 오류가 발생했습니다.");
+    }
+});
+
+
+// 일정 삭제
+async function deleteCalendarEvent(eventId) {
+    if (!confirm("이 일정을 삭제하시겠습니까?")) {
+        return;
+    }
+
+    try {
+        const response = await fetch(
+            `/api/calendar/delete/${eventId}`,
+            { method: "POST" }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            alert(result.message || "삭제에 실패했습니다.");
+            return;
+        }
+
+        alert(result.message || "삭제되었습니다.");
+
+        closeModal();
+        calendar.refetchEvents();
+
+    } catch (error) {
+        console.error(error);
+        alert("서버와 통신하는 중 오류가 발생했습니다.");
+    }
+}
+
+
+// 필터 초기화
+function resetFilters() {
+    document.getElementById("category-filter").value = "";
+
+    const allTeamButton = document.querySelector(
+        '.team-filter-button[data-team-id=""]'
+    );
+
+    if (allTeamButton) {
+        selectTeam(allTeamButton);
+    }
+}
+
+
+document.getElementById("category-filter").addEventListener("change", function() {
+    calendar.refetchEvents();
+});
+
+
+// 캘린더 초기화
+document.addEventListener("DOMContentLoaded", function() {
+
+    calendar = new FullCalendar.Calendar(
+        document.getElementById("calendar"),
+        {
+            initialView: "dayGridMonth",
+            locale: "ko",
+            height: "auto",
+            displayEventTime: false,
+
+            // 서버에서 받은 일정에 화면 필터 적용
+            events: async function(fetchInfo, successCallback, failureCallback) {
+                try {
+                    const params = new URLSearchParams({
+                        start: fetchInfo.startStr,
+                        end: fetchInfo.endStr
+                    });
+
+                    const response = await fetch(`${calendarEventsUrl}?${params}`);
+
+                    if (!response.ok) {
+                        throw new Error("일정을 불러오지 못했습니다.");
+                    }
+
+                    let events = await response.json();
+
+                    const selectedCategory = document.getElementById("category-filter").value;
+
+                    if (selectedTeamId) {
+                        events = events.filter(event =>
+                            String(event.extendedProps.team_id) === selectedTeamId
+                        );
+                    }
+
+                    if (selectedCategory) {
+                        events = events.filter(event =>
+                            String(event.extendedProps.category_id) === selectedCategory
+                        );
+                    }
+
+                    successCallback(events);
+
+                } catch (error) {
+                    console.error(error);
+                    failureCallback(error);
+                }
+            },
+
+            headerToolbar: {
+                left: "prev,next today",
+                center: "title",
+                right: "dayGridMonth,listMonth"
+            },
+
+            buttonText: {
+                today: "오늘",
+                month: "월",
+                list: "목록"
+            },
+
+            dateClick: function(info) {
+                openCreateModal(info.dateStr);
+            },
 
             eventClick: function(info) {
+                info.jsEvent.preventDefault();
+                openDetailModal(info.event);
+            },
+
+            eventDidMount: function(info) {
                 const props = info.event.extendedProps;
 
-                document.getElementById('modal-title').innerText =
-                    info.event.title + " 휴가";
-                document.getElementById('modal-date').innerText =
-                    props.start_date + " ~ " + props.end_date;
-                document.getElementById('modal-status').innerText =
-                    props.status;
-                document.getElementById('modal-reason').innerText =
-                    props.reason || "-";
+                let tooltip =
+                    "팀: " + (props.team_name || "") +
+                    "\n구분: " + (props.category_name || "") +
+                    "\n고객사: " + (props.customer || "-") +
+                    "\n담당자: " + (props.assignee_name || "-") +
+                    "\n등록자: " + (props.creator_name || "-") +
+                    "\n상태: " +
+                    (props.status === "completed" ? "완료" : "미완료");
 
-                modal.style.display = "block";
+                if (props.category_detail) {
+                    tooltip += "\n기타 상세: " + props.category_detail;
+                }
+
+                if (props.description) {
+                    tooltip += "\n내용: " + props.description;
+                }
+
+                info.el.title = tooltip;
+                info.el.style.cursor = "pointer";
+
+                if (props.status === "completed") {
+                    info.el.style.opacity = "0.55";
+                }
             }
         }
     );
 
     calendar.render();
-
-    // ✅ 닫기 버튼
-    closeBtn.addEventListener('click', function () {
-        modal.style.display = "none";
-    });
-
-    // ✅ 배경 클릭해도 닫히게 (UX 보너스)
-    modal.addEventListener('click', function (e) {
-        if (e.target === modal) {
-            modal.style.display = "none";
-        }
-    });
-  // ✅ ESC 키로 닫기
-    document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && modal.style.display === 'block') {
-            modal.style.display = 'none';
-        }
-    });
 });
+
 </script>
 
-<p style="text-align:center;"></p>
-<a href="/">← 홈으로</a>
-
-</body>
-</html>
+{% endblock %}

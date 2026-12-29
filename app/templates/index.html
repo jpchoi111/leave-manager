@@ -1,15 +1,433 @@
 {% extends "layout.html" %}
 {% block content %}
 
-<h1>📅 휴가 캘린더</h1>
-<div id="calendar" style="max-width:800px;margin:auto;"></div>
+<h1 style="display:block; width:100%;">
+    📅 휴가 캘린더
+</h1>
+
+<div style="
+    display:flex !important;
+    flex-direction:row !important;
+    align-items:flex-start !important;
+    gap:16px;
+    width:100%;
+    max-width:1050px;
+    margin:0 auto;
+    box-sizing:border-box;
+">
+
+    <!-- 승인 대기 목록 -->
+    {% if pending_leaves %}
+    <div style="
+        flex:0 0 180px !important;
+        width:180px !important;
+        padding:12px;
+        background:#fff8e1;
+        border-left:4px solid #f1c40f;
+        border-radius:4px;
+        box-sizing:border-box;
+    ">
+        <strong>
+            ⏳ 승인 대기 ({{ pending_leaves|length }}건)
+        </strong>
+
+        <div style="
+            margin-top:10px;
+            display:flex;
+            flex-direction:column;
+            gap:8px;
+            max-height:500px;
+            overflow-y:auto;
+        ">
+            {% for leave in pending_leaves %}
+            <div onclick="goToDate('{{ leave.start_date }}')"
+                 style="
+                    cursor:pointer;
+                    padding:8px 10px;
+                    background:#f1c40f;
+                    border-radius:6px;
+                    font-size:0.85em;
+                 ">
+                <div style="font-weight:bold;">
+                    {{ leave.user.name }}
+                </div>
+
+                <div style="margin-top:3px;">
+                    {{ leave.start_date }}
+                    {% if leave.half_day %}
+                        <span>(반차)</span>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 캘린더 -->
+    <div id="calendar" style="
+        flex:0 0 800px !important;
+        width:800px !important;
+        min-width:800px !important;
+        box-sizing:border-box;
+    "></div>
+
+</div>
+
+<!-- 모달 배경 -->
+<div id="modal-overlay"
+     style="
+        display:none;
+        position:fixed;
+        top:0;
+        left:0;
+        width:100%;
+        height:100%;
+        background:rgba(0,0,0,0.4);
+        z-index:9998;
+     "
+     onclick="closeAllModals()">
+</div>
+
+<!-- 휴가 / 외출 신청 모달 -->
+<div id="application-modal" style="
+    display:none;
+    position:fixed;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    background:white;
+    padding:25px;
+    border:1px solid #ccc;
+    border-radius:8px;
+    z-index:9999;
+    min-width:320px;
+    max-width:90%;
+">
+
+    <h3 style="margin-top:0;">신청하기</h3>
+
+    <!-- 신청 종류 탭 -->
+    <div id="application-tabs" style="
+        display:flex;
+        gap:8px;
+        margin-bottom:20px;
+    ">
+        <button type="button" id="leave-tab"
+                onclick="setApplicationMode('leave')">
+            🏖️ 휴가 신청
+        </button>
+
+        <button type="button" id="outing-tab"
+                onclick="setApplicationMode('outing')">
+            🚶 외출 신청
+        </button>
+    </div>
+
+    <!-- 휴가 신청 -->
+    <form id="leave-form" method="POST"
+          action="{{ url_for('main.add_leave') }}">
+
+        {% if current_user.is_authenticated and current_user.role in ("admin", "super_admin") %}
+        <label>직원</label>
+        <select name="user_id" style="width:100%; margin-top:4px;">
+            {% for u in users %}
+            <option value="{{ u.id }}">{{ u.name }}</option>
+            {% endfor %}
+        </select>
+        <br><br>
+        {% else %}
+        <input type="hidden" name="user_id" value="{{ current_user.id }}">
+        {% endif %}
+
+        <label>시작일</label>
+        <input type="date" id="modal-start" name="start_date"
+               required style="width:100%; margin-top:4px;">
+        <br><br>
+
+        <label>종료일</label>
+        <input type="date" id="modal-end" name="end_date"
+               required style="width:100%; margin-top:4px;">
+        <br><br>
+
+        <label>
+            <input type="checkbox" name="half_day"> 반차
+        </label>
+        <br><br>
+
+        <label>사유</label>
+        <input type="text" name="reason"
+               style="width:100%; margin-top:4px;">
+        <br><br>
+
+        <div style="display:flex; gap:8px;">
+            <button type="submit">휴가 신청</button>
+            <button type="button" onclick="closeAllModals()">취소</button>
+        </div>
+    </form>
+
+    <!-- 외출 신청 -->
+    <form id="outing-form" method="POST"
+          action="{{ url_for('main.add_outing') }}"
+          style="display:none;">
+
+        {% if current_user.is_authenticated and current_user.role in ("admin", "super_admin") %}
+        <label>직원</label>
+        <select name="user_id" style="width:100%; margin-top:4px;">
+            {% for u in users %}
+            <option value="{{ u.id }}">{{ u.name }}</option>
+            {% endfor %}
+        </select>
+        <br><br>
+        {% else %}
+        <input type="hidden" name="user_id" value="{{ current_user.id }}">
+        {% endif %}
+
+        <label>외출 날짜</label>
+        <input type="date" id="outing-date" name="date"
+               required style="width:100%; margin-top:4px;">
+        <br><br>
+
+        <label>시작 시간</label>
+        <input type="time" name="start_time" value="09:00"
+               required style="width:100%; margin-top:4px;">
+        <br><br>
+
+        <label>종료 시간</label>
+        <input type="time" name="end_time" value="10:00"
+               required style="width:100%; margin-top:4px;">
+        <br><br>
+
+        <label>외출 사유</label>
+        <input type="text" name="reason"
+               required style="width:100%; margin-top:4px;">
+        <br><br>
+
+        <div style="display:flex; gap:8px;">
+            <button type="submit">외출 신청</button>
+            <button type="button" onclick="closeAllModals()">취소</button>
+        </div>
+    </form>
+</div>
+
+<!-- 휴가 상세/액션 모달 -->
+<div id="event-modal" style="display:none; position:fixed; top:50%; left:50%;
+     transform:translate(-50%,-50%); background:white; padding:30px;
+     border:1px solid #ccc; border-radius:8px; z-index:9999; min-width:300px;">
+
+    <h3 id="event-modal-title"></h3>
+
+    <table style="width:100%; border:none;">
+        <tr>
+            <td style="border:none; padding:4px 0; color:#666;">구분</td>
+            <td style="border:none; padding:4px 0;" id="event-type"></td>
+        </tr>
+        <tr>
+            <td style="border:none; padding:4px 0; color:#666;">상태</td>
+            <td style="border:none; padding:4px 0;" id="event-status"></td>
+        </tr>
+        <tr>
+            <td style="border:none; padding:4px 0; color:#666;">기간</td>
+            <td style="border:none; padding:4px 0;" id="event-period"></td>
+        </tr>
+        <tr>
+            <td style="border:none; padding:4px 0; color:#666;">일수</td>
+            <td style="border:none; padding:4px 0;" id="event-days"></td>
+        </tr>
+        <tr id="event-reason-row">
+            <td style="border:none; padding:4px 0; color:#666;">사유</td>
+            <td style="border:none; padding:4px 0;" id="event-reason"></td>
+        </tr>
+    </table>
+
+    <!-- 버튼 영역 -->
+    <div id="event-actions" style="display:flex; gap:8px; margin-top:20px; flex-wrap:wrap;"></div>
+</div>
 
 <link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/main.global.min.css" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
 
 <script>
+const IS_AUTHENTICATED = {{ 'true' if current_user.is_authenticated else 'false' }};
+const USER_ROLE = "{{ current_user.role if current_user.is_authenticated else '' }}";
+const USER_ID = {{ current_user.id if current_user.is_authenticated else 'null' }};
+
+function goToDate(dateStr) {
+    calendar.gotoDate(dateStr);
+}
+
+// DOMContentLoaded 밖으로 꺼내기
+var calendar;  // ✅ 전역 변수로 선언
+
+function closeAllModals() {
+    document.getElementById('application-modal').style.display = 'none';
+    document.getElementById('event-modal').style.display = 'none';
+
+    const overlay = document.getElementById('modal-overlay');
+    if (overlay) {
+        overlay.style.display = 'none';
+    }
+
+    if (calendar) {
+        calendar.unselect();
+    }
+}
+
+function setApplicationMode(mode) {
+    const leaveForm = document.getElementById('leave-form');
+    const outingForm = document.getElementById('outing-form');
+
+    const leaveTab = document.getElementById('leave-tab');
+    const outingTab = document.getElementById('outing-tab');
+
+    if (mode === 'leave') {
+        leaveForm.style.display = 'block';
+        outingForm.style.display = 'none';
+
+        leaveTab.style.background = '#3498db';
+        leaveTab.style.color = 'white';
+
+        outingTab.style.background = '#eee';
+        outingTab.style.color = '#333';
+    } else {
+        leaveForm.style.display = 'none';
+        outingForm.style.display = 'block';
+
+        outingTab.style.background = '#3498db';
+        outingTab.style.color = 'white';
+
+        leaveTab.style.background = '#eee';
+        leaveTab.style.color = '#333';
+    }
+}
+
+function openLeaveModal(startStr, endStr, isSingleDay = false) {
+    if (!IS_AUTHENTICATED) {
+        window.location.href = "{{ url_for('auth.login') }}";
+        return;
+    }
+
+    document.getElementById('modal-start').value = startStr;
+    document.getElementById('outing-date').value = startStr;
+
+    if (isSingleDay) {
+        document.getElementById('modal-end').value = startStr;
+    } else {
+        var end = new Date(endStr);
+        end.setDate(end.getDate() - 1);
+
+        document.getElementById('modal-end').value =
+            end.toISOString().split('T')[0];
+    }
+
+    // 단일 날짜 클릭이면 휴가/외출 모두 선택 가능
+    // 여러 날짜 드래그면 휴가만 표시
+    document.getElementById('outing-tab').style.display =
+        isSingleDay ? 'block' : 'none';
+
+    setApplicationMode('leave');
+
+    document.getElementById('application-modal').style.display = 'block';
+    document.getElementById('modal-overlay').style.display = 'block';
+}
+
+function openEventModal(info) {
+    if (!IS_AUTHENTICATED) {
+        window.location.href = "{{ url_for('auth.login') }}";
+        return;
+    }
+
+    const props = info.event.extendedProps;
+
+    // 공휴일은 모달 없이 무시
+    if (props.type === '공휴일') return;
+
+    // 근태(외출/지각)는 별도 처리 없이 정보만 표시
+    const leaveId = props.leave_id;
+    const attId = props.att_id;
+    const status = props.status;
+    const isOwner = props.user_id === USER_ID;
+    const isAdmin = USER_ROLE === 'admin' || USER_ROLE === 'super_admin';
+
+    // 모달 내용 채우기
+    document.getElementById('event-modal-title').textContent = info.event.title;
+    document.getElementById('event-type').textContent = props.type || '';
+    document.getElementById('event-status').textContent = status || '';
+    document.getElementById('event-period').textContent = props.period || '';
+    document.getElementById('event-days').textContent = props.days ? props.days + '일' : (props.duration ? props.duration + '분' : '');
+    document.getElementById('event-reason').textContent = props.reason || '-';
+
+    // 버튼 구성
+    const actions = document.getElementById('event-actions');
+    actions.innerHTML = '';
+
+    if (leaveId) {
+        // ===== 휴가 이벤트 =====
+        if (isAdmin) {
+            // 승인 버튼 (Pending일 때만)
+            if (status === 'Pending') {
+                actions.innerHTML += `
+                    <form method="POST" action="/leaves/${leaveId}/approve">
+                        <button type="submit" style="background:#2ecc71; color:white; border:none; padding:8px 14px; border-radius:4px; cursor:pointer;">✅ 승인</button>
+                    </form>
+                    <form method="POST" action="/leaves/${leaveId}/reject">
+                        <button type="submit" style="background:#e74c3c; color:white; border:none; padding:8px 14px; border-radius:4px; cursor:pointer;">❌ 반려</button>
+                    </form>`;
+            }
+
+            // 수정/삭제는 항상 가능
+            actions.innerHTML += `
+                <button onclick="window.location.href='/leaves/${leaveId}/edit?return_to=leave_calendar'"
+                        style="background:#3498db; color:white; border:none; padding:8px 14px; border-radius:4px; cursor:pointer;">✏️ 수정</button>
+                <form method="POST" action="/leaves/${leaveId}/delete"
+                      onsubmit="return confirm('삭제할까요?')">
+                    <button type="submit" style="background:#e74c3c; color:white; border:none; padding:8px 14px; border-radius:4px; cursor:pointer;">🗑️ 삭제</button>
+                </form>`;
+
+        } else if (isOwner && status === 'Pending') {
+            // 일반 유저: Pending일 때만 수정/삭제
+            actions.innerHTML += `
+                <button onclick="window.location.href='/leaves/${leaveId}/edit?return_to=leave_calendar'"
+                        style="background:#3498db; color:white; border:none; padding:8px 14px; border-radius:4px; cursor:pointer;">✏️ 수정</button>
+                <form method="POST" action="/leaves/${leaveId}/delete"
+                      onsubmit="return confirm('삭제할까요?')">
+                    <button type="submit" style="background:#e74c3c; color:white; border:none; padding:8px 14px; border-radius:4px; cursor:pointer;">🗑️ 삭제</button>
+                </form>`;
+        }
+
+    } else if (attId) {
+        // ===== 근태 이벤트 (외출) =====
+        if (isAdmin && status === 'Pending') {
+            actions.innerHTML += `
+                <form method="POST" action="/attendance/${attId}/approve">
+                    <button type="submit" style="background:#2ecc71; color:white; border:none; padding:8px 14px; border-radius:4px; cursor:pointer;">✅ 승인</button>
+                </form>
+                <form method="POST" action="/attendance/${attId}/reject">
+                    <button type="submit" style="background:#e74c3c; color:white; border:none; padding:8px 14px; border-radius:4px; cursor:pointer;">❌ 반려</button>
+                </form>`;
+        }
+
+        if (isAdmin || (isOwner && status === 'Pending')) {
+            actions.innerHTML += `
+                <button onclick="window.location.href='/attendance/${attId}/edit'"
+                        style="background:#3498db; color:white; border:none; padding:8px 14px; border-radius:4px; cursor:pointer;">✏️ 수정</button>
+                <form method="POST" action="/attendance/${attId}/delete"
+                      onsubmit="return confirm('삭제할까요?')">
+                    <button type="submit" style="background:#e74c3c; color:white; border:none; padding:8px 14px; border-radius:4px; cursor:pointer;">🗑️ 삭제</button>
+                </form>`;
+        }
+    }
+
+    // 닫기 버튼
+    actions.innerHTML += `<button onclick="closeAllModals()"
+                           style="background:#eee; border:1px solid #ccc; padding:8px 14px; border-radius:4px; cursor:pointer;">닫기</button>`;
+
+    document.getElementById('event-modal').style.display = 'block';
+    document.getElementById('modal-overlay').style.display = 'block';
+}
+
 document.addEventListener('DOMContentLoaded', function () {
-    const calendar = new FullCalendar.Calendar(
+    calendar = new FullCalendar.Calendar(
         document.getElementById('calendar'),
         {
             initialView: 'dayGridMonth',
@@ -18,33 +436,64 @@ document.addEventListener('DOMContentLoaded', function () {
             events: '/api/leaves',
             displayEventTime: false,
 
+            selectable: true,
+            selectMirror: true,
+
+            // 날짜 영역에서 드래그 선택 활성화
+            unselectAuto: false,
+            longPressDelay: 100,
+            selectLongPressDelay: 100,
+
+            select: function(info) {
+                console.log("드래그 선택:", info.startStr, info.endStr);
+                // 드래그 범위에서 주말 제외한 평일만 있는지 체크
+                var start = new Date(info.startStr);
+                var end = new Date(info.endStr);
+                end.setDate(end.getDate() - 1);  // exclusive end 보정
+
+                var hasWeekday = false;
+                var current = new Date(start);
+                while (current <= end) {
+                    if (current.getDay() !== 0 && current.getDay() !== 6) {
+                        hasWeekday = true;
+                        break;
+                    }
+                    current.setDate(current.getDate() + 1);
+                }
+
+                if (!hasWeekday) {
+                    calendar.unselect();
+                    return;  // 주말만 선택하면 무시
+                }
+
+                openLeaveModal(info.startStr, info.endStr, false);
+            },
+
+            dateClick: function(info) {
+                calendar.unselect();
+                openLeaveModal(info.dateStr, info.dateStr, true);
+            },
+
+
+            // 이벤트 클릭
+            eventClick: function(info) {
+                info.jsEvent.preventDefault();
+                openEventModal(info);
+            },
+
             eventDidMount: function(info) {
-
-                console.log("이벤트 렌더됨:", info.event.title);
-
+                // 공휴일은 포인터 변경 안 함
+                if (info.event.extendedProps.type !== '공휴일') {
+                    info.el.style.cursor = 'pointer';  // ✅ 추가
+                }
 
                 let props = info.event.extendedProps;
+                let tooltipText = `구분: ${props.type}\n상태: ${props.status || ''}\n`;
 
-                let tooltipText = `
-구분: ${props.type}
-상태: ${props.status || ''}
-`;
-
-                if (props.period) {
-                    tooltipText += `기간: ${props.period}\n`;
-                }
-
-                if (props.days) {
-                    tooltipText += `일수: ${props.days}일\n`;
-                }
-
-                if (props.duration) {
-                    tooltipText += `시간: ${props.duration}분\n`;
-                }
-
-                if (props.reason) {
-                    tooltipText += `사유: ${props.reason}`;
-                }
+                if (props.period) tooltipText += `기간: ${props.period}\n`;
+                if (props.days) tooltipText += `휴가일: ${props.days}일\n`;
+                if (props.duration) tooltipText += `시간: ${props.duration}분\n`;
+                if (props.reason) tooltipText += `사유: ${props.reason}`;
 
                 info.el.title = tooltipText;
             }

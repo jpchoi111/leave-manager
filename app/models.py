@@ -5,6 +5,22 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import date, timedelta, datetime
 import secrets
 
+user_teams = db.Table(
+    "user_teams",
+    db.Column(
+        "user_id",
+        db.Integer,
+        db.ForeignKey("user.id"),
+        primary_key=True
+    ),
+    db.Column(
+        "team_id",
+        db.Integer,
+        db.ForeignKey("team.id"),
+        primary_key=True
+    )
+)
+
 # ------------------- User -------------------
 class User(db.Model, UserMixin):
     id = db.Column(db.Integer, primary_key=True)
@@ -12,6 +28,14 @@ class User(db.Model, UserMixin):
     email = db.Column(db.String(100), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(20), default="user")
+
+    # 소속 팀 (여러 팀 가능)
+    teams = db.relationship(
+        "Team",
+        secondary="user_teams",
+        back_populates="users"
+    )
+
     is_active = db.Column(db.Boolean, default=True, nullable=False, server_default="1")
     deleted_at = db.Column(db.DateTime, nullable=True)
     original_email = db.Column(db.String(120), nullable=True)
@@ -86,6 +110,53 @@ class User(db.Model, UserMixin):
 
         return result
 
+# ------------------- Team -------------------
+class Team(db.Model):
+    __tablename__ = "team"
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(50), unique=True, nullable=False)
+    is_active = db.Column(db.Boolean, default=True, nullable=False, server_default="1")
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    users = db.relationship(
+        "User",
+        secondary="user_teams",
+        back_populates="teams"
+    )
+
+    def __repr__(self):
+        return f"<Team {self.name}>"
+
+# ------------------- Event Category -------------------
+class EventCategory(db.Model):
+    __tablename__ = "event_category"
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(50), unique=True, nullable=False)
+
+    is_active = db.Column(
+        db.Boolean,
+        default=True,
+        nullable=False,
+        server_default="1"
+    )
+
+    sort_order = db.Column(
+        db.Integer,
+        default=0,
+        nullable=False
+    )
+
+    created_at = db.Column(
+        db.DateTime,
+        default=datetime.utcnow,
+        nullable=False
+    )
+
+    def __repr__(self):
+        return f"<EventCategory {self.name}>"
+
 # --------------------- 공휴일 --------------------
 class PublicHoliday(db.Model):
     __tablename__ = 'public_holidays'
@@ -105,6 +176,8 @@ class Leave(db.Model):
     half_day = db.Column(db.Boolean, default=False)
     status = db.Column(db.String(20), default="Pending")
     reason = db.Column(db.String(200))
+
+    deduction_details = db.Column(db.JSON, nullable=True)
 
     @property
     def days(self):
@@ -224,3 +297,96 @@ class PasswordResetToken(db.Model):
     def is_valid(self):
         return datetime.utcnow() < self.expires_at
 
+
+
+# --------------------- Calendar Event --------------------
+class CalendarEvent(db.Model):
+    __tablename__ = "calendar_event"
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    # 일정 기본 정보
+    title = db.Column(db.String(200), nullable=False)
+    description = db.Column(db.Text, nullable=True)
+
+    # 업무 기간
+    start_date = db.Column(db.Date, nullable=False)
+    end_date = db.Column(db.Date, nullable=False)
+
+    # 소속 팀
+    team_id = db.Column(
+        db.Integer,
+        db.ForeignKey("team.id"),
+        nullable=True
+    )
+
+    team = db.relationship("Team", backref="calendar_events")
+
+    # 업무 구분
+    category_id = db.Column(
+        db.Integer,
+        db.ForeignKey("event_category.id"),
+        nullable=True
+    )
+
+    event_category = db.relationship(
+        "EventCategory",
+        backref="calendar_events"
+    )
+
+    # 기타 상세 구분
+    category_detail = db.Column(db.String(100), nullable=True)
+
+    # 고객사
+    customer = db.Column(db.String(150), nullable=True)
+
+    # 담당자
+    assigned_to = db.Column(
+        db.Integer,
+        db.ForeignKey("user.id"),
+        nullable=True
+    )
+
+    # 일정 등록자
+    created_by = db.Column(
+        db.Integer,
+        db.ForeignKey("user.id"),
+        nullable=False
+    )
+
+    # 진행 상태
+    status = db.Column(
+        db.String(20),
+        nullable=False,
+        default="open"
+    )
+
+    # 등록 및 수정 일시
+    created_at = db.Column(
+        db.DateTime,
+        default=datetime.utcnow,
+        nullable=False
+    )
+
+    updated_at = db.Column(
+        db.DateTime,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
+        nullable=False
+    )
+
+    # User 관계
+    assignee = db.relationship(
+        "User",
+        foreign_keys=[assigned_to],
+        backref="assigned_calendar_events"
+    )
+
+    creator = db.relationship(
+        "User",
+        foreign_keys=[created_by],
+        backref="created_calendar_events"
+    )
+
+    def __repr__(self):
+        return f"<CalendarEvent {self.title}>"

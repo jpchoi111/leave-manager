@@ -14,3 +14,4 @@ class Config:
     MAIL_USERNAME = os.getenv("EMAIL_USER")
     MAIL_PASSWORD = os.getenv("EMAIL_PASS")
     MAIL_DEFAULT_SENDER = os.getenv("EMAIL_USER")
+    PENDING_LEAVE_NOTIFY_EMAIL = os.environ.get("PENDING_LEAVE_NOTIFY_EMAIL")
