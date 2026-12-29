@@ -40,7 +40,11 @@ def create_app():
     app.register_blueprint(auth_bp)  
 
     # ✅ 스케줄러 시작
-    from .scheduler import start_scheduler
-    start_scheduler(app)
+    # 스케줄러는 별도 프로세스에서만 실행
+    import os
+
+    if os.getenv("RUN_SCHEDULER", "false").lower() == "true":
+        from .scheduler import start_scheduler
+        start_scheduler(app)
 
     return app
